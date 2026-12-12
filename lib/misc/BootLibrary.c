@@ -12,6 +12,7 @@
 // where possible. ASM shamelessly stolen from linux-2.6.8.1
 // include/asm-i386/string.h
 #include "boot.h"
+#include "BootHeap.h"
 
 
 void BootPciInterruptEnable()  {	__asm__ __volatile__  (  "sti" ); }
@@ -252,222 +253,47 @@ void *memmove(void *dest, const void *src, size_t count)
 
 /* -------------------------------------------------------------------- */
 
+static struct BootHeap bootHeap;
 
-unsigned int MemoryManagerStartAddress=0;
-
-int MemoryManagerGetFree(void) {
-
-	unsigned char *memsmall = (void*)MemoryManagerStartAddress;
-	int freeblocks = 0;
-	int counter;
-	for (counter=0;counter<0x400;counter++) {
-		if (memsmall[counter]==0x0) freeblocks++;
-	}
-	return freeblocks;
-
-}
-
-void MemoryManagementInitialization(void * pvStartAddress, u32 dwTotalMemoryAllocLength)
+void MemoryManagementInitialization(void *base, u32 length)
 {
-	unsigned char *mem = pvStartAddress;
-	//if (dwTotalMemoryAllocLength!=0x1000000) return 1;
-
-	MemoryManagerStartAddress = (unsigned int)pvStartAddress;
-
-	// Prepare the memory cluster Table to be free
-	memset(mem,0x0,0x4000);
-	// Set the first cluster to be "reserved"
-	mem[0] = 0xff;
-
-	return ;
+	heapInit(&bootHeap, base, length);
 }
 
-
-void * t_malloc(size_t size)
+int MemoryManagerGetFree(void)
 {
-	unsigned char *memsmall = (void*)MemoryManagerStartAddress;
-	unsigned int counter;
-	unsigned int dummy = 0;
-	unsigned int blockcount = 0;
-	unsigned int temp;
-
-	// this is for 16 kbyes allocations (quick & fast)
-	if (size<(0x4000+1)) {
-		for (counter=1;counter<0x400;counter++) {
-			if (memsmall[counter]==0)
-			{
-				memsmall[counter] = 0xAA;
-				return (void*)(MemoryManagerStartAddress+counter*0x4000);
-			}
-		}
-		// No free Memory found
-		return 0;
-	}
-
-	// this is for 64 kbyte allocations (also quick)
-	if (size<(0x10000+1)) {
-		for (counter=1;counter<0x400;counter++) {
-			if (memcmp(&memsmall[counter],&dummy,4)==0)
-			{
-				dummy = 0xB8BADCFE;
-				memcpy(&memsmall[counter],&dummy,4);
-				return (void*)(MemoryManagerStartAddress+counter*0x4000);
-			}
-		}
-		// No free Memory found
-		return 0;
-	}
-
-	if (size<(5*1024*1024+1)) {
-
-		for (counter=1;counter<0x400;counter++) {
-			unsigned int needsectory;
-			unsigned int foundstart;
-
-			temp = (size & 0xffffc000) + 0x4000;
-			needsectory = temp / 0x4000;
-
-			//printf("Need Sectors %x\n",needsectory);
-
-			foundstart = 1;
-			for (blockcount=0;blockcount<needsectory;blockcount++) {
-				if (memsmall[counter+blockcount]!=0	) {
-					foundstart = 0;
-					break;
-				}
-			}
-
-			if (foundstart == 1)
-			{
-				// We found a free sector
-				//printf("Found Sectors Start %x\n",counter);
-				memset(&memsmall[counter],0xFF,needsectory);
-				memsmall[counter] = 0xBB;
-				memsmall[counter+1] = 0xCC;
-				memsmall[counter+needsectory-2] = 0xCC;
-				memsmall[counter+needsectory-1] = 0xBB;
-
-				return (void*)(MemoryManagerStartAddress+counter*0x4000);
-			}
-
-		}
-		return 0;
-	}
-
-	return 0;
-
+	return bootHeap.available;
 }
 
-
-
-void t_free (void *ptr)
+static inline unsigned int saveInterrupts(void)
 {
-	unsigned char *memsmall = (void*)MemoryManagerStartAddress;
-	unsigned int temp;
-	unsigned int dummy = 0;
-	unsigned int point = (unsigned int)ptr;
+	unsigned int flags;
 
-	// this is the offset of the Free thing
-	temp = point - MemoryManagerStartAddress;
-
-	if ((temp & 0xffffc000) == temp)
-	{
-		// Allignement OK
-		temp = temp / 0x4000;
-		//printf("Free %x\n",temp);
-
-		if (memsmall[temp] == 0xAA)
-		{
-			// Found Small Block, free it
-			ptr = NULL;
-			memsmall[temp] = 0x0;
-			return;
-		}
-
-		dummy = 0xB8BADCFE;
-		if (memcmp(&memsmall[temp],&dummy,4)==0)
-		{
-			// Found 64 K block, free it
-			ptr = NULL;
-			dummy = 0;
-			memset(&memsmall[temp],dummy,4);
-			return;
-		}
-
-
-		dummy = 0xFFFFCCBB;
-		if (memcmp(&memsmall[temp],&dummy,4)==0)
-		{
-			unsigned int counter;
-			// Found 64 K block, free it
-			//printf("Found Big block %x\n",temp);
-			ptr = NULL;
-			for (counter=temp;counter<0x400;counter++)
-			{
-				if ((memsmall[counter]==0xCC)&&(memsmall[counter+1]==0xBB))
-				{
-					// End detected
-					memsmall[counter]=0;
-					memsmall[counter+1]=0;
-					return;
-				}
-				memsmall[counter]=0;
-			}
-			return;
-		}
-
-	}
-
+	__asm__ __volatile__("pushfl; popl %0; cli" : "=r"(flags) : : "memory");
+	return flags;
 }
 
-
-
-void * malloc(size_t size) {
-
-	size_t temp;
-	unsigned char *tempmalloc;
-	unsigned int *tempmalloc1;
-	unsigned int *tempmalloc2;
-         __asm__ __volatile__  (  "cli" );
-
-	temp = (size+0x200) & 0xffFFff00;
-
-	tempmalloc = t_malloc(temp);
-	tempmalloc2 = (unsigned int*)tempmalloc;
-
-	tempmalloc = (unsigned char*)((unsigned int)(tempmalloc+0x100) & 0xffFFff00);
-	tempmalloc1 = (unsigned int*)tempmalloc;
-	tempmalloc1--;
-	tempmalloc1--;
-	tempmalloc1[0] = (unsigned int)tempmalloc2;
-	tempmalloc1[1] = 0x1234567;
-	__asm__ __volatile__  (  "sti" );
-
-	return tempmalloc;
+static inline void restoreInterrupts(unsigned int flags)
+{
+	__asm__ __volatile__("pushl %0; popfl" : : "r"(flags) : "memory", "cc");
 }
 
-void free(void *ptr) {
+void *malloc(size_t size)
+{
+	unsigned int flags = saveInterrupts();
+	void *ptr = heapAlloc(&bootHeap, size);
 
-	unsigned int *tempmalloc1;
-        __asm__ __volatile__  (  "cli" );
-
-      	if (ptr == NULL) return;
-
-	tempmalloc1 = ptr;
-	tempmalloc1-=2;
-	ptr = (unsigned int*)tempmalloc1[0];
-        if (tempmalloc1[1]!= 0x1234567) {
-        	__asm__ __volatile__  (  "sti" );
-        	return ;
-	}
-	t_free(ptr);
-	__asm__ __volatile__  (  "sti" );
-
+	restoreInterrupts(flags);
+	return ptr;
 }
 
+void free(void *ptr)
+{
+	unsigned int flags = saveInterrupts();
 
-
-
+	heapFree(&bootHeap, ptr);
+	restoreInterrupts(flags);
+}
 
 void ListEntryInsertAfterCurrent(LIST_ENTRY *plistentryCurrent, LIST_ENTRY *plistentryNew)
 {

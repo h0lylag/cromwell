@@ -60,6 +60,16 @@ cc -std=c99 -Wall -Wextra -o /tmp/cromwell-linux-header tests/linux-header.c
 /tmp/cromwell-linux-header
 ```
 
+The heap spans 22 MiB up to the 32 MiB staging address. The first
+16 KiB block holds the allocation table, leaving 639 usable blocks.
+The host test exercises the same allocation and free routines without
+the firmware's interrupt handling.
+
+```sh
+cc -std=c99 -Wall -Wextra -O2 -o /tmp/cromwell-heap tests/heap.c
+/tmp/cromwell-heap
+```
+
 The kernel is staged in the 32–56 MiB initrd window and relocated
 before the initrd is read. The kernel file limit is 15 MiB and the
 initrd limit is 24 MiB.
