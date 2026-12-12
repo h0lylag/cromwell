@@ -23,6 +23,7 @@
 #include "iso_fs.h"
 #include "lib/misc/LED.h"
 #include "loaders.h"
+#include "LinuxImage.h"
 
 //Grub bits
 unsigned long saved_drive;
@@ -70,9 +71,19 @@ void BootPrintConfig(const OPTLINUX *optLinux) {
 static int memPlaceKernel(const u8* kernelOrg, u32 kernelSize)
 {
 	unsigned int nSizeHeader;
+	const char *error;
+
 	if (kernelSize < 512 || kernelSize > MAX_KERNEL_SIZE)
 		return false;
-	try_elf_boot((char *)kernelOrg, kernelSize);
+	if (!memcmp(kernelOrg, "\177ELF", 4)) {
+		try_elf_boot((char *)kernelOrg, kernelSize);
+		return false;
+	}
+	error = linuxHeaderError(kernelOrg, kernelSize);
+	if (error) {
+		printk("%s\n", error);
+		return false;
+	}
 	nSizeHeader = ((kernelOrg[0x1f1] ? kernelOrg[0x1f1] : 4) + 1) * 512;
 	if (nSizeHeader >= kernelSize || nSizeHeader > GDT_LOC - KERNEL_SETUP) {
 		printk("Invalid kernel setup size %u\n", nSizeHeader);

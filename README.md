@@ -47,6 +47,19 @@ locally. Dashboard handoff needs a separate console test.
 
 ### Linux boot entries
 
+CD, FATX and native disk boots require a high-loaded bzImage with Linux
+boot protocol **2.10 or newer**. This is the first protocol with
+`pref_address` and `init_size`. Older Linux headers are rejected before
+relocation. Raw ELF images still use Etherboot.
+
+Run the header checks from the Cromwell checkout. The test also accepts
+paths to built bzImages as arguments.
+
+```sh
+cc -std=c99 -Wall -Wextra -o /tmp/cromwell-linux-header tests/linux-header.c
+/tmp/cromwell-linux-header
+```
+
 The kernel is staged in the 32–56 MiB initrd window and relocated
 before the initrd is read. The kernel file limit is 15 MiB and the
 initrd limit is 24 MiB.
