@@ -27,3 +27,20 @@ XBEs, or a softmod exploit, such as the UDE.
 
 Cromwell/Xromwell also has a number of other functions, such as locking and
 unlocking hard disks, and selecting video modes (PAL/NTSC switching).
+
+## Xbox Linux fork
+
+Develop on `xbox-linux`. This branch builds on Paul Demers' Linux 6.x
+handoff, FATX loader and autoboot work. It resets the CRTC interlace
+state for progressive scanout when Xromwell starts from the dashboard.
+The upstream build links above describe XboxDev releases.
+
+From a sibling xbox-linux checkout, run these commands in its Nix shell.
+
+```sh
+XBOX_CROMWELL_TREE="$PWD/../cromwell" scripts/xemu-smoke.sh
+XBOX_CROMWELL_TREE="$PWD/../cromwell" scripts/console-package.sh --distro
+```
+
+The first command tests CD autoboot. The second stages the FATX XBE
+locally. Dashboard handoff needs a separate console test.
