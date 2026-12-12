@@ -162,6 +162,15 @@ void SetGPURegister(const GPU_PARAMETER* gpu, u8 *pbRegs) {
 	b = NvGetCrtc(pbRegs, 9) & 0xbf;
 	NvSetCrtc(pbRegs, 9, b | ((m >> 3) & 0x40));
 	NvSetCrtc(pbRegs, 0x18, (m & 0xff));
+	// CRTC_INTERLACE: 0xff is progressive scanout. Every mode set here
+	// is progressive (the encoder interlaces SDTV itself), but this
+	// register keeps what the previous owner wrote: launched from a
+	// dashboard as an XBE, the MS kernel leaves it interlaced, and the
+	// CRTC then steps two framebuffer lines per output line. The picture
+	// is squashed into the top half with memory past the framebuffer
+	// below it.
+	NvSetCrtc(pbRegs, 0x39, 0xff);
+
 	// CRTC_REPAINT1
 	if (gpu->xres < 1280) {
 		b = 0x04;
