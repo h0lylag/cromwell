@@ -177,7 +177,13 @@ int LoadFATXFile(FATXPartition *partition,char *filename, FATXFILEINFO *fileinfo
 			printk("ClusterID : %d\n",fileinfo->clusterId);
 			printk("fileSize  : %d\n",fileinfo->fileSize);
 #endif
+			if (fileinfo->fileSize == 0xffffffffu)
+				return false;
 			fileinfo->buffer = malloc(fileinfo->fileSize + 1);
+			if (!fileinfo->buffer) {
+				printk("FATX: out of memory reading file\n");
+				return false;
+			}
 			memset(fileinfo->buffer,0,fileinfo->fileSize + 1);
 			if(FATXLoadFromDisk(partition, fileinfo)) {
 				return true;
@@ -185,6 +191,8 @@ int LoadFATXFile(FATXPartition *partition,char *filename, FATXFILEINFO *fileinfo
 #ifdef FATX_INFO
 				printk("LoadFATXFile : error loading %s\n",filename);
 #endif
+				free(fileinfo->buffer);
+				fileinfo->buffer = NULL;
 				return false;
 			}
 		} else {

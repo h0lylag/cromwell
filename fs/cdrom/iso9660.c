@@ -80,11 +80,18 @@ unsigned long read_dir(int driveId, struct iso_directory_record *dir_read, const
 	}
 
 	for(i = 0; i < (read_size >> ISOFS_BLOCK_BITS); i++) {
-		BootIdeReadSector(driveId, &buffer[i * ISOFS_BLOCK_SIZE], offset , 0, ISOFS_BLOCK_SIZE);
+		if (BootIdeReadSector(driveId, &buffer[i * ISOFS_BLOCK_SIZE], offset, 0, ISOFS_BLOCK_SIZE)) {
+			free(buffer);
+			return 0;
+		}
 		offset++;
 	}
 
 	newfilename = (char *)malloc(1024);
+	if (!newfilename) {
+		free(buffer);
+		return 0;
+	}
 	memset(newfilename, 0x0, 1024);
 
 	offset=0;
@@ -107,7 +114,7 @@ unsigned long read_dir(int driveId, struct iso_directory_record *dir_read, const
 #endif
 		}
 
-		if(strlen(newfilename) <= strlen(search)) {
+		if(strlen(newfilename) == strlen(search)) {
 			if(memcmp(newfilename, search, strlen(search)) == 0) {
 				sect = *((unsigned long *)(dir->extent));
 				memcpy(dir_found, dir, sizeof(struct iso_directory_record));
@@ -116,9 +123,7 @@ unsigned long read_dir(int driveId, struct iso_directory_record *dir_read, const
 					sect, newfilename, search,
 					strlen(newfilename), strlen(search));
 #endif
-//				free(newfilename);
-//				free(buffer);
-				return sect;
+				break;
 			}
 		}
 		if((*((char *)(dir->flags)) & IS_DIR) && (*((unsigned char *)(dir->name_len)) > 1)) {
@@ -128,7 +133,7 @@ unsigned long read_dir(int driveId, struct iso_directory_record *dir_read, const
 			if (strlen(newfilename) < strlen(search) && !memcmp(search,newfilename,
 						strlen(newfilename)) && search[strlen(newfilename)]=='/') {
 				sect = read_dir(driveId, dir, search, newfilename, dir_found);
-				return sect;
+				break;
 			}
 		}
 		offset+=dir_length;

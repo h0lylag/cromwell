@@ -50,4 +50,5 @@ typedef struct CONFIGENTRY {
 } CONFIGENTRY;
 
 CONFIGENTRY* ParseConfig(char *szBuffer, unsigned int fileLen, char *szPath);
+void FreeConfigEntries(CONFIGENTRY *entry);
 #endif // _BootParser_H_

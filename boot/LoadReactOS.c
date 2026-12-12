@@ -148,6 +148,10 @@ CONFIGENTRY *DetectReactOSNative(char *szGrub) {
 	}
 
 	config = (CONFIGENTRY *)malloc(sizeof(CONFIGENTRY));
+	if (!config) {
+		grub_close();
+		return NULL;
+	}
 	memset(config, 0x00, sizeof(CONFIGENTRY));
 	config->bootSystem = SYS_REACTOS;
 	strcpy(config->title, "ReactOS");
@@ -200,6 +204,10 @@ CONFIGENTRY *DetectReactOSFATX(FATXPartition *partition) {
 	if (LoadFATXFile(partition, "/freeldr.sys", &fileinfo)) {
 		// Root of E has a freeldr.sys in
 		config = (CONFIGENTRY *)malloc(sizeof(CONFIGENTRY));
+		if (!config) {
+			free(fileinfo.buffer);
+			return NULL;
+		}
 		memset(config, 0x00, sizeof(CONFIGENTRY));
 		config->bootSystem = SYS_REACTOS;
 		strcpy(config->title, "ReactOS");
@@ -257,6 +265,8 @@ CONFIGENTRY *DetectReactOSCD(int cdromId) {
 
 	// Freeloader found
 	config = (CONFIGENTRY *)malloc(sizeof(CONFIGENTRY));
+	if (!config)
+		return NULL;
 	memset(config, 0x00, sizeof(CONFIGENTRY));
 	config->bootSystem = SYS_REACTOS;
 	strcpy(config->title, "ReactOS");

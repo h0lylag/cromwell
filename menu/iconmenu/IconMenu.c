@@ -127,6 +127,14 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 	}
 }
 
+static void restoreMenuBackground(unsigned char *saved)
+{
+	if (saved)
+		memcpy((void *)FB_START, saved, FB_SIZE);
+	else
+		BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+}
+
 void IconMenu(void) {
 	unsigned char *videosavepage;
 
@@ -148,7 +156,10 @@ void IconMenu(void) {
 
 	// We save the complete framebuffer to memory (we restore at exit)
 	videosavepage = malloc(FB_SIZE);
-	memcpy(videosavepage,(void*)FB_START,FB_SIZE);
+	if (videosavepage)
+		memcpy(videosavepage,(void*)FB_START,FB_SIZE);
+	else
+		printk("No space for saved screen, redrawing menu\n");
 
 	VIDEO_CURSOR_POSX=((252+nModeDependentOffset)<<2);
 	VIDEO_CURSOR_POSY=nTempCursorY-100;
@@ -187,9 +198,9 @@ void IconMenu(void) {
 						firstVisibleIcon = firstVisibleIcon->nextIcon;
 					}
 					//As all the icons have moved, we need to refresh the entire page.
-					memcpy((void*)FB_START,videosavepage,FB_SIZE);
+					restoreMenuBackground(videosavepage);
 				}
-				memcpy((void*)FB_START,videosavepage,FB_SIZE);
+				restoreMenuBackground(videosavepage);
 				selectedIcon = selectedIcon->nextIcon;
 				changed=1;
 			}
@@ -204,7 +215,7 @@ void IconMenu(void) {
 						firstVisibleIcon = firstVisibleIcon->previousIcon;
 					}
 					//As all the icons have moved, we need to refresh the entire page.
-					memcpy((void*)FB_START,videosavepage,FB_SIZE);
+					restoreMenuBackground(videosavepage);
 				}
 				selectedIcon = selectedIcon->previousIcon;
 				changed=1;
@@ -219,7 +230,7 @@ void IconMenu(void) {
 
 		if ((risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) || risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_START) == 1 ||
 				timedOut) {
-			memcpy((void*)FB_START,videosavepage,FB_SIZE);
+			restoreMenuBackground(videosavepage);
 			VIDEO_CURSOR_POSX=nTempCursorResumeX;
 			VIDEO_CURSOR_POSY=nTempCursorResumeY;
 
@@ -227,7 +238,7 @@ void IconMenu(void) {
 			if (selectedIcon->functionPtr!=NULL) selectedIcon->functionPtr(selectedIcon->functionDataPtr);
 			//If we come back to this menu, make sure we are redrawn, and that we replace the saved video page
 			changed=1;
-			memcpy((void*)FB_START,videosavepage,FB_SIZE);
+			restoreMenuBackground(videosavepage);
 			//Also disable the timeout to avoid infinite boot loop
 			ticks = 0;
 			timedOut = 0;

@@ -216,7 +216,6 @@ CONFIGENTRY *DetectLinuxFATX(FATXPartition *partition) {
 #ifdef FATX_PROGRESS
 		printk("FATX: found /linuxboot.cfg size=%d\n", fileinfo.fileSize);
 #endif
-		config = (CONFIGENTRY *)malloc(sizeof(CONFIGENTRY));
 		config = ParseConfig(fileinfo.buffer, fileinfo.fileSize, NULL);
 		free(fileinfo.buffer);
 	}
@@ -225,7 +224,6 @@ CONFIGENTRY *DetectLinuxFATX(FATXPartition *partition) {
 #ifdef FATX_PROGRESS
 		printk("FATX: found /debian/linuxboot.cfg size=%d\n", fileinfo.fileSize);
 #endif
-		config = (CONFIGENTRY *)malloc(sizeof(CONFIGENTRY));
 		config = ParseConfig(fileinfo.buffer, fileinfo.fileSize, "/debian");
 		free(fileinfo.buffer);
 	}

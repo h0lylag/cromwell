@@ -36,6 +36,7 @@ void PrepareBootFromCD(void *data) {
 		return;
 	}
 	DrawBootMenu(config);
+	FreeConfigEntries(config);
 }
 
 void DrawBootMenu(void *rootEntry) {
@@ -70,15 +71,23 @@ void DrawBootMenu(void *rootEntry) {
 	}
 
 	menu = malloc(sizeof(TEXTMENU));
+	if (!menu) {
+		printk("Out of memory opening boot menu\n");
+		return;
+	}
 	memset(menu,0x00,sizeof(TEXTMENU));
 	strcpy(menu->szCaption, "Boot menu");
 
 	for (currentConfigEntry = configEntry; currentConfigEntry != NULL;
 		currentConfigEntry = currentConfigEntry->nextConfigEntry) {
 
-		menuPtr = malloc(sizeof(TEXTMENUITEM*));
-		memset(menuPtr, 0x00, sizeof(menuPtr));
-		if (currentConfigEntry->title == NULL) {
+		menuPtr = malloc(sizeof(*menuPtr));
+		if (!menuPtr) {
+			printk("Out of memory adding boot option\n");
+			goto out;
+		}
+		memset(menuPtr, 0x00, sizeof(*menuPtr));
+		if (!currentConfigEntry->title[0]) {
 			strcpy(menuPtr->szCaption,"Untitled");
 		}
 		else strncpy(menuPtr->szCaption,currentConfigEntry->title,50);
@@ -89,6 +98,13 @@ void DrawBootMenu(void *rootEntry) {
 		TextMenuAddItem(menu,menuPtr);
 	}
 	TextMenu(menu, defaultMenuItem);
+out:
+	while (menu->firstMenuItem) {
+		menuPtr = menu->firstMenuItem;
+		menu->firstMenuItem = menuPtr->nextMenuItem;
+		free(menuPtr);
+	}
+	free(menu);
 }
 
 void BootMenuEntry(void *entry) {

@@ -23,17 +23,24 @@ void InitNativeIcons(void);
 void IconMenuInit(void) {
 	int i=0;
 	ICON *iconPtr=NULL;
+	static ICON cdIcons[2];
+	static char driveNames[2][14];
+	static int drives[] = { 0, 1 };
+#ifdef ADVANCED_MENU
+	/* Build the permanent menus before loading variable-size disk configs. */
+	static ICON advancedIcon;
+	advancedIcon.functionDataPtr = TextMenuInit();
+#endif
 	for (i=0; i<2; ++i) {
 		//Add the cdrom icon - if you have two cdroms, you'll get two icons!
 		if (tsaHarddiskInfo[i].m_fAtapi) {
-			char *driveName=malloc(sizeof(char)*14);
+			char *driveName = driveNames[i];
 			sprintf(driveName,"CD-ROM (hd%c)",i ? 'b':'a');
-			iconPtr = malloc(sizeof(ICON));
+			iconPtr = &cdIcons[i];
 			iconPtr->iconSlot = ICON_SOURCE_SLOT2;
 			iconPtr->szCaption = driveName;
 			iconPtr->functionPtr = PrepareBootFromCD;
-			iconPtr->functionDataPtr = malloc(sizeof(int));
-			*(int*)iconPtr->functionDataPtr = i;
+			iconPtr->functionDataPtr = &drives[i];
 			AddIcon(iconPtr);
 		}
 	}
@@ -43,7 +50,8 @@ void IconMenuInit(void) {
 
 #ifdef ETHERBOOT
 	//Etherboot icon - if it's compiled in, it's always available.
-	iconPtr = malloc(sizeof(ICON));
+	static ICON etherIcon;
+	iconPtr = &etherIcon;
 	iconPtr->iconSlot = ICON_SOURCE_SLOT3;
 	iconPtr->szCaption = "Etherboot";
 	iconPtr->functionPtr = BootFromEtherboot;
@@ -51,11 +59,10 @@ void IconMenuInit(void) {
 #endif
 
 #ifdef ADVANCED_MENU
-	iconPtr = malloc(sizeof(ICON));
+	iconPtr = &advancedIcon;
 	iconPtr->iconSlot = ICON_SOURCE_SLOT0;
 	iconPtr->szCaption = "Advanced";
 	iconPtr->functionPtr = AdvancedMenu;
-	iconPtr->functionDataPtr = (void *)TextMenuInit();
 	AddIcon(iconPtr);
 #endif
 	//Set this to point to the icon you want to be selected by default.
@@ -76,7 +83,8 @@ void InitFatXIcons(void) {
 			CONFIGENTRY *entry = (CONFIGENTRY*)DetectSystemFatX();
 			if (entry !=NULL) {
 				//There is a config file present.
-				iconPtr = malloc(sizeof(ICON));
+				static ICON fatxIcon;
+				iconPtr = &fatxIcon;
 		   		iconPtr->iconSlot = ICON_SOURCE_SLOT4;
 				iconPtr->szCaption="FatX (E:)";
 				iconPtr->functionPtr = DrawBootMenu;
@@ -115,9 +123,11 @@ void InitNativeIcons(void) {
 					if (entry!=NULL) {
 						//There is a valid config file here.
 						//Add an icon for this partition
-						iconPtr = malloc(sizeof(ICON));
+						static ICON nativeIcons[2][4];
+						static char captions[2][4][10];
+						iconPtr = &nativeIcons[driveId][n];
 			  			iconPtr->iconSlot = ICON_SOURCE_SLOT1;
-						iconPtr->szCaption=malloc(10);
+						iconPtr->szCaption = captions[driveId][n];
 						sprintf(iconPtr->szCaption, "hd%c%d", driveId+'a', n+1);
 						iconPtr->functionPtr = DrawBootMenu;
 						iconPtr->functionDataPtr = (void *)entry;

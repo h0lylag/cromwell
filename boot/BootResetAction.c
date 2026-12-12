@@ -236,6 +236,7 @@ extern void BootResetAction ( void ) {
 			}
 			printk("AUTOBOOT: selected Linux\n");
 			BootFromDevice(bootEntry);
+			FreeConfigEntries(entry);
 		}
 		printk("AUTOBOOT: FatX failed.\n");
 	}

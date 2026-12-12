@@ -1,5 +1,15 @@
 #include "boot.h"
 
+void FreeConfigEntries(CONFIGENTRY *entry)
+{
+	while (entry) {
+		CONFIGENTRY *next = entry->nextConfigEntry;
+		FreeConfigEntries(entry->nestedConfigEntry);
+		free(entry);
+		entry = next;
+	}
+}
+
 CONFIGENTRY *ParseConfig(char *szBuffer, unsigned int fileLen, char *szPath) {
 	char *linePtr;
 	char *currentPos = szBuffer;
@@ -8,6 +18,8 @@ CONFIGENTRY *ParseConfig(char *szBuffer, unsigned int fileLen, char *szPath) {
 	CONFIGENTRY *rootEntry = (CONFIGENTRY*)malloc(sizeof(CONFIGENTRY));
 	CONFIGENTRY *currentEntry = rootEntry;
 
+	if (!rootEntry)
+		goto exhausted;
 	memset(rootEntry,0x00,sizeof(CONFIGENTRY));
 	//Null terminate the input data
 	//Caller should have allocated an extra byte at the end of the array to enable us to do this.
@@ -41,6 +53,8 @@ CONFIGENTRY *ParseConfig(char *szBuffer, unsigned int fileLen, char *szPath) {
 			}
 			else {
 				currentEntry->nextConfigEntry = malloc(sizeof(CONFIGENTRY));
+				if (!currentEntry->nextConfigEntry)
+					goto exhausted;
 				memset(currentEntry->nextConfigEntry, 0x00, sizeof(CONFIGENTRY));
 				currentEntry = (CONFIGENTRY*)currentEntry->nextConfigEntry;
 				strncpy(currentEntry->title, paramdata, sizeof(currentEntry->title) - 1);
@@ -107,4 +121,9 @@ CONFIGENTRY *ParseConfig(char *szBuffer, unsigned int fileLen, char *szPath) {
 	}
 
 	return rootEntry;
+
+exhausted:
+	printk("Out of memory reading boot entries\n");
+	FreeConfigEntries(rootEntry);
+	return NULL;
 }

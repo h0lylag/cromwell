@@ -33,6 +33,10 @@ char *InitGrubRequest(int size, int drive, int partition) {
 	char *szGrub;
 
 	szGrub = (char *)malloc(size);
+	if (!szGrub) {
+		printk("Out of memory opening native disk\n");
+		return NULL;
+	}
 	memset(szGrub, 0, size);
 
 	szGrub[0] = 0xff;
@@ -79,20 +83,18 @@ void FillConfigEntries(CONFIGENTRY *config, enum BootTypes bootType, int drive, 
 }
 
 CONFIGENTRY *AddNestedConfigEntry(CONFIGENTRY *config, CONFIGENTRY *nested, char *title) {
-	CONFIGENTRY *root;
+	CONFIGENTRY *root = config;
+	CONFIGENTRY **tail = &root;
 
-	if (config != NULL) {
-		/* Append new config entry to the end of list */
-		root = config;
-		while (config->nextConfigEntry != NULL)
-			config = config->nextConfigEntry;
-		config->nextConfigEntry = (CONFIGENTRY *)malloc(sizeof(CONFIGENTRY));
-		config = config->nextConfigEntry;
-	} else {
-		/* No config entry, create new one */
-		root = (CONFIGENTRY *)malloc(sizeof(CONFIGENTRY));
-		config = root;
+	config = malloc(sizeof(*config));
+	if (!config) {
+		printk("Out of memory adding boot menu\n");
+		FreeConfigEntries(nested);
+		return root;
 	}
+	while (*tail)
+		tail = &(*tail)->nextConfigEntry;
+	*tail = config;
 	memset(config, 0x00, sizeof(CONFIGENTRY));
 	strncpy(config->title, title, sizeof(config->title));
 	config->nestedConfigEntry = nested;
@@ -106,6 +108,8 @@ CONFIGENTRY *DetectSystemNative(int drive, int partition) {
 	char *szGrub;
 
 	szGrub = InitGrubRequest(GRUB_REQUEST_SIZE, drive, partition);
+	if (!szGrub)
+		return NULL;
 	cfgLinux = DetectLinuxNative(szGrub);
 	if (cfgLinux != NULL) {
 		FillConfigEntries(cfgLinux, BOOT_NATIVE, drive, partition);
@@ -128,6 +132,8 @@ int BootFromNative(CONFIGENTRY *config) {
 	DVDTrayClose();
 
 	szGrub = InitGrubRequest(GRUB_REQUEST_SIZE, config->drive, config->partition);
+	if (!szGrub)
+		return false;
 	if (config->bootSystem == SYS_LINUX)
 		result = LoadLinuxNative(szGrub, &config->opt.Linux);
 	if (config->bootSystem == SYS_REACTOS)
@@ -152,7 +158,8 @@ CONFIGENTRY *DetectSystemFatX(void) {
 		FillConfigEntries(cfgLinux, BOOT_FATX, 0, 0);
 		config = AddNestedConfigEntry(config, cfgLinux, "Linux");
 #ifdef XBOX_LINUX_AUTOBOOT_FATX
-		printk("FATX: parsed linuxboot.cfg\n");
+		if (config)
+			printk("FATX: parsed linuxboot.cfg\n");
 		CloseFATXPartition(partition);
 		return config;
 #endif
