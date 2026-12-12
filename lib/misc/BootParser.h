@@ -23,6 +23,7 @@ typedef struct OPTLINUX {
 	char szKernel[MAX_LINE];
 	char szInitrd[MAX_LINE];
 	char szAppend[MAX_LINE];
+	int hddUdma;
 } OPTLINUX;
 
 typedef struct OPTMULTIBOOT {

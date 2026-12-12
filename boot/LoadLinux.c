@@ -34,7 +34,7 @@ static int nRet;
 static s32 dwKernelSize = 0, dwInitrdSize = 0;
 
 
-void startLinux(void* initrdStart, unsigned long initrdSize, const char* appendLine, unsigned int entry);
+void startLinux(void* initrdStart, unsigned long initrdSize, const char* appendLine, unsigned int entry, int hddUdma);
 void setup(void* KernelPos, void* PhysInitrdPos, unsigned long InitrdSize, const char* kernel_cmdline);
 void I2CRebootSlow(void);
 
@@ -359,30 +359,18 @@ void ExittoLinux(const OPTLINUX *optLinux) {
 		printk(sz);
 	}
 	setLED("rrrr");
-	startLinux((void*)INITRD_START, dwInitrdSize, optLinux->szAppend, 0x100000);
+	startLinux((void*)INITRD_START, dwInitrdSize, optLinux->szAppend, 0x100000, optLinux->hddUdma);
 }
 
 
-void startLinux(void* initrdStart, unsigned long initrdSize, const char* appendLine, unsigned int entry)
+void startLinux(void* initrdStart, unsigned long initrdSize, const char* appendLine, unsigned int entry, int hddUdma)
 {
-	int nAta=0;
 	// turn off USB
 	BootStopUSB();
 	setup( (void *)KERNEL_SETUP, initrdStart, initrdSize, appendLine);
 
-	if(tsaHarddiskInfo[0].m_bCableConductors == 80) {
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&2) nAta=1;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&4) nAta=2;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&8) nAta=3;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&16) nAta=4;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&32) nAta=5;
-	} else {
-		// force the HDD into a good mode 0x40 ==UDMA | 2 == UDMA2
-		nAta=2; // best transfer mode without 80-pin cable
-	}
-	// nAta=1;
-	BootIdeSetTransferMode(0, 0x40 | nAta);
-	BootIdeSetTransferMode(1, 0x40 | nAta);
+	BootIdeLinuxMode(0, hddUdma);
+	BootIdeLinuxMode(1, 2);
 
 	// Set the LED to auto-mode
 	resetLED();

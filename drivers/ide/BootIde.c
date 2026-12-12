@@ -405,7 +405,9 @@ int BootIdeDriveInit(unsigned uIoBase, int nIndexDrive)
 	tsaHarddiskInfo[nIndexDrive].m_wCountCylinders = drive_info[1];
 	tsaHarddiskInfo[nIndexDrive].m_wCountSectorsPerTrack = drive_info[6];
 	tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal = *((unsigned int*)&(drive_info[60]));
-	tsaHarddiskInfo[nIndexDrive].m_wAtaRevisionSupported = drive_info[88];
+	/* IDENTIFY word 53 bit 2 validates the UDMA modes in word 88. */
+	if ((drive_info[53] & 4) && drive_info[53] != 0xffff)
+		tsaHarddiskInfo[nIndexDrive].m_wAtaRevisionSupported = drive_info[88];
 
 
 	VIDEO_ATTR=0xffc8c8c8;
@@ -707,24 +709,8 @@ int BootIdeInit(void)
 		}
 	}
 
-	if(tsaHarddiskInfo[0].m_bCableConductors==40)
-	{
-#ifndef SILENT_MODE
-		printk("UDMA2\n");
-#endif
-	} else
-	{
-		int nAta=0;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&2) nAta=1;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&4) nAta=2;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&8) nAta=3;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&16) nAta=4;
-		if(tsaHarddiskInfo[0].m_wAtaRevisionSupported&32) nAta=5;
-#ifndef SILENT_MODE
-		printk("UDMA%d\n", nAta);
-#endif
-	}
-
+	/* A bridge may leave IDENTIFY word 93 unset. Report the actual
+	 * transfer mode only when the selected loader programs it. */
 	return 0;
 }
 
@@ -1315,6 +1301,44 @@ int get_diskinfo (int drive, struct geometry *geometry)
 }
 
 /* -------------------------------------------------------------------------------- */
+
+/* Linux pata_amd caches each nForce timing byte at probe. Keep the
+ * UDMA2 ceiling unless the owner explicitly opts in for the primary HDD.
+ * The PCI encoding follows nv_mode_filter in drivers/ata/pata_amd.c. */
+void BootIdeLinuxMode(int drive, int requested)
+{
+	static const u8 timing[] = { 0xc2, 0xc1, 0xc0, 0xc4, 0xc5, 0xc6 };
+	tsHarddiskInfo *dev = &tsaHarddiskInfo[drive];
+	unsigned int reg = 0x63 - drive;
+	int mode = 2;
+	int supported = dev->m_wAtaRevisionSupported & 0xff;
+
+	if (!dev->m_fDriveExists)
+		return;
+	if (!requested)
+		requested = 2;
+	if (!supported || supported == 0xff) {
+		printk("IDE%d: no valid UDMA mask, leaving timing unchanged\n", drive);
+		return;
+	}
+	if (!drive && !dev->m_fAtapi && (requested == 4 || requested == 5)
+	    && (supported & (1 << requested)))
+		mode = requested;
+
+	for (; mode >= 0; mode--) {
+		if (!(supported & (1 << mode)))
+			continue;
+		if (BootIdeSetTransferMode(drive, 0x40 | mode)) {
+			printk("IDE%d: UDMA%d failed, leaving timing unchanged\n", drive, mode);
+			return;
+		}
+		PciWriteByte(BUS_0, DEV_9, FUNC_0, reg, timing[mode]);
+		printk("IDE%d: requested %d, UDMA%d, PCI %02X=%02X\n",
+			drive, requested, mode, reg, PciReadByte(BUS_0, DEV_9, FUNC_0, reg));
+		return;
+	}
+	printk("IDE%d: no UDMA mode set\n", drive);
+}
 
 int BootIdeSetTransferMode(int nIndexDrive, int nMode)
 {

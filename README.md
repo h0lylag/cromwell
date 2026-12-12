@@ -44,3 +44,25 @@ XBOX_CROMWELL_TREE="$PWD/../cromwell" scripts/console-package.sh --distro
 
 The first command tests CD autoboot. The second stages the FATX XBE
 locally. Dashboard handoff needs a separate console test.
+
+### Linux boot entries
+
+The kernel is staged in the 32–56 MiB initrd window and relocated
+before the initrd is read. The kernel file limit is 15 MiB and the
+initrd limit is 24 MiB.
+
+Linux entries default to UDMA2 (33 MB/s). On a verified 80-conductor
+cable, an experimental `hddudma 4` or `hddudma 5` line in the selected
+linuxboot.cfg entry requests UDMA/66 or UDMA/100 for the primary hard
+disk. It is a separate directive from `append`. The DVD stays capped
+at UDMA2. Unsupported requests fall back to the default ceiling.
+Test with a RAM root and the disk unmounted before relying on faster
+timings. Prior Linux-only read tests do not validate firmware handoff
+or writes. Keep an entry without the override for recovery.
+
+On the Focus test console with an upgraded cable, cold boot at UDMA/100
+caused repeated 128 KiB READ DMA timeouts until Linux fell back to
+UDMA/66. Avoid mode 5 on that system. UDMA/66 sustained 53–55 MiB/s
+in RAM-root tests (xbox-linux console run 22).
+A dashboard cold boot with the writable distro root also passed at
+UDMA/66, with two 128 MiB reads at 53.8 MiB/s (run 23).

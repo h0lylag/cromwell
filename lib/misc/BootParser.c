@@ -19,10 +19,12 @@ CONFIGENTRY *ParseConfig(char *szBuffer, unsigned int fileLen, char *szPath) {
 
 		param = (char *)strsep(&linePtr," \t");
 
-		p=param+strlen(param)+1;
+		if (!linePtr) continue;
+		p=linePtr;
 		//Strip off leading whitespace
 		while (isspace(*p)) p++;
 
+		if (!*p) continue;
 		paramdata = p;
 
 		//Strip off trailing whitespace
@@ -75,6 +77,15 @@ CONFIGENTRY *ParseConfig(char *szBuffer, unsigned int fileLen, char *szPath) {
 				//Add a leading slash, if the path name does not already contain one
 				if (*paramdata=='/') sprintf(currentEntry->opt.Linux.szInitrd, "%s", paramdata);
 				else sprintf(currentEntry->opt.Linux.szInitrd, "/%s", paramdata);
+			}
+		}
+		else if (!strcmp(param, "hddudma")) {
+			if (!strcmp(paramdata, "4") || !strcmp(paramdata, "5"))
+				currentEntry->opt.Linux.hddUdma = paramdata[0] - '0';
+			else {
+				currentEntry->opt.Linux.hddUdma = 2;
+				if (strcmp(paramdata, "2"))
+					printk("Invalid hddudma setting, using UDMA2\n");
 			}
 		}
 		else if (!strncmp(param,"append",6)) {
