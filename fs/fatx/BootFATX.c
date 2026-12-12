@@ -107,7 +107,7 @@ int checkForLastDirectoryEntry(unsigned char* entry) {
 	return 0;
 }
 
-int LoadFATXFilefixed(FATXPartition *partition, char *filename, FATXFILEINFO *fileinfo, u8* Position) {
+int LoadFATXFilefixed(FATXPartition *partition, char *filename, FATXFILEINFO *fileinfo, u8* Position, unsigned int capacity) {
 
 	if(partition == NULL) {
 		VIDEO_ATTR=0xffe8e8e8;
@@ -124,6 +124,11 @@ int LoadFATXFilefixed(FATXPartition *partition, char *filename, FATXFILEINFO *fi
 #endif
 			printk("\nFATX: fixed found %s size=%d cluster=%d",
 				filename, fileinfo->fileSize, fileinfo->clusterId);
+			if (!fileinfo->fileSize || fileinfo->fileSize > capacity) {
+				printk("\nFATX: invalid size for %s (limit %u)\n", filename, capacity);
+				g_traceBootPayload = 0;
+				return false;
+			}
 			fileinfo->buffer = Position;
 
 			if(FATXLoadFromDisk(partition, fileinfo)) {

@@ -219,7 +219,7 @@ int LoadReactOSFATX(FATXPartition *partition, CONFIGENTRY *config) {
 
 	VIDEO_ATTR = 0xffd8d8d8;
 	printk("  Loading %s from FATX", config->szPath);
-	if (!LoadFATXFilefixed(partition, config->szPath, &fileinfo, FREELDR_LOAD_AREA)) {
+	if (!LoadFATXFilefixed(partition, config->szPath, &fileinfo, FREELDR_LOAD_AREA, FREELDR_MAX_SIZE)) {
 		printk("Error loading %s\n", config->szPath);
 		wait_ms(2000);
 		return false;

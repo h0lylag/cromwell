@@ -107,7 +107,7 @@ typedef struct {
 	u8 *buffer;
 } FATXFILEINFO;
 
-int LoadFATXFilefixed(FATXPartition *partition, char *filename, FATXFILEINFO *fileinfo, u8* Position);
+int LoadFATXFilefixed(FATXPartition *partition, char *filename, FATXFILEINFO *fileinfo, u8* Position, unsigned int capacity);
 int LoadFATXFile(FATXPartition *partition,char *filename, FATXFILEINFO *fileinfo);
 void PrintFAXPartitionTable(int nDriveIndex);
 int FATXSignature(int nDriveIndex,unsigned int block,u8 *ba);

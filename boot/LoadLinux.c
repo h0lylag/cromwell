@@ -67,15 +67,21 @@ void BootPrintConfig(const OPTLINUX *optLinux) {
 }
 
 
-void memPlaceKernel(const u8* kernelOrg, u32 kernelSize)
+static int memPlaceKernel(const u8* kernelOrg, u32 kernelSize)
 {
-	unsigned int nSizeHeader=((*(kernelOrg + 0x01f1))+1)*512;
+	unsigned int nSizeHeader;
+	if (kernelSize < 512 || kernelSize > MAX_KERNEL_SIZE)
+		return false;
+	try_elf_boot((char *)kernelOrg, kernelSize);
+	nSizeHeader = ((kernelOrg[0x1f1] ? kernelOrg[0x1f1] : 4) + 1) * 512;
+	if (nSizeHeader >= kernelSize || nSizeHeader > GDT_LOC - KERNEL_SETUP) {
+		printk("Invalid kernel setup size %u\n", nSizeHeader);
+		return false;
+	}
 	memcpy((u8 *)KERNEL_SETUP, kernelOrg, nSizeHeader);
 	memcpy((u8 *)KERNEL_PM_CODE, kernelOrg + nSizeHeader, kernelSize - nSizeHeader);
 
-	/* Try to execute a pure ELF binary here, using the etherboot
-	 * code. This is required for ELF kernels, such as FreeBSD */
-	try_elf_boot((char *)kernelOrg, kernelSize);
+	return true;
 }
 
 
@@ -83,7 +89,6 @@ void memPlaceKernel(const u8* kernelOrg, u32 kernelSize)
 CONFIGENTRY *DetectLinuxNative(char *szGrub) {
 	CONFIGENTRY *config;
 	unsigned int nLen;
-	u32 dwConfigSize = 0;
 
 	memset((u8 *)KERNEL_SETUP, 0, KERNEL_HDR_SIZE);
 
@@ -98,21 +103,44 @@ CONFIGENTRY *DetectLinuxNative(char *szGrub) {
 		nRet=grub_open(szGrub);
 	}
 
-	dwConfigSize=filemax;
 	if (nRet != 1 || errnum) {
 		//File not found
 		errnum = 0;
 		return NULL;
 	}
 
-	nLen=grub_read((void *)KERNEL_SETUP, filemax);
-
-	if (nLen > MAX_CONFIG_FILESIZE) nLen = MAX_CONFIG_FILESIZE;
-
+	/* ParseConfig appends a NUL. Reserve it before requesting the read. */
+	if (filemax <= 0 || filemax >= KERNEL_HDR_SIZE) {
+		grub_close();
+		return NULL;
+	}
+	nLen = grub_read((char *)KERNEL_SETUP, filemax);
+	if (nLen != filemax || errnum) {
+		grub_close();
+		errnum = 0;
+		return NULL;
+	}
 	config = ParseConfig((char *)KERNEL_SETUP, nLen, NULL);
 
 	grub_close();
 	return config;
+}
+
+static int readNativeImage(u8 *buffer, int capacity)
+{
+	int size = filemax;
+	int count = 0;
+
+	if (size > 0 && size <= capacity)
+		count = grub_read((char *)buffer, size);
+	grub_close();
+	if (!count || count != size || errnum) {
+		printk("Invalid image size or incomplete read (%d of %d, limit %d)\n",
+			count, size, capacity);
+		errnum = 0;
+		return 0;
+	}
+	return count;
 }
 
 int LoadLinuxNative(char *szGrub, const OPTLINUX *optLinux) {
@@ -134,12 +162,11 @@ int LoadLinuxNative(char *szGrub, const OPTLINUX *optLinux) {
 		return false;
 	}
 
-	// Use a temporary buffer below INITRD_START while loading the Kernel.
 	tempBuf = (u8*)KERNEL_LOAD_TMP;
 	printk(" tmp=0x%X", (unsigned int)tempBuf);
-	dwKernelSize=grub_read(tempBuf, MAX_KERNEL_SIZE);
-	memPlaceKernel(tempBuf, dwKernelSize);
-	grub_close();
+	dwKernelSize = readNativeImage(tempBuf, MAX_KERNEL_SIZE);
+	if (!memPlaceKernel(tempBuf, dwKernelSize))
+		return false;
 	printk(" - %d bytes\n", dwKernelSize);
 
 	if (strlen(optLinux->szInitrd)) {
@@ -148,11 +175,6 @@ int LoadLinuxNative(char *szGrub, const OPTLINUX *optLinux) {
 		VIDEO_ATTR=0xffa8a8a8;
 		strncpy(&szGrub[4], optLinux->szInitrd, sizeof(optLinux->szInitrd));
 		nRet=grub_open(szGrub);
-		if (filemax == 0) {
-			printf("Error: initrd file is empty!\n");
-			wait_ms(2000);
-			return false;
-		}
 		if ((nRet != 1) || errnum) {
 			printk("Unable to load initrd, Grub error %d\n", errnum);
 			errnum = 0;
@@ -160,8 +182,8 @@ int LoadLinuxNative(char *szGrub, const OPTLINUX *optLinux) {
 			return false;
 		}
 		printk(" - %d bytes\n", filemax);
-		dwInitrdSize=grub_read((void*)INITRD_START, MAX_INITRD_SIZE);
-		grub_close();
+		dwInitrdSize = readNativeImage((u8 *)INITRD_START, MAX_INITRD_SIZE);
+		if (!dwInitrdSize) return false;
 	} else {
 		VIDEO_ATTR=0xffd8d8d8;
 		printk("  No initrd from config file");
@@ -222,17 +244,16 @@ int LoadLinuxFATX(FATXPartition *partition, OPTLINUX *optLinux) {
 	printk("FATX: loading kernel %s\n", optLinux->szKernel);
 #endif
 	printk("  Loading %s from FATX", optLinux->szKernel);
-	// Use a temporary buffer below INITRD_START while loading the Kernel.
 	tempBuf = (u8*)KERNEL_LOAD_TMP;
 	printk(" tmp=0x%X", (unsigned int)tempBuf);
-	if (!LoadFATXFilefixed(partition, optLinux->szKernel, &infokernel, tempBuf)) {
+	if (!LoadFATXFilefixed(partition, optLinux->szKernel, &infokernel, tempBuf, MAX_KERNEL_SIZE)) {
 		printk("Error loading kernel %s\n", optLinux->szKernel);
 		wait_ms(2000);
 		return false;
 	} else {
 		dwKernelSize = infokernel.fileSize;
 		// moving the kernel to its final location
-		memPlaceKernel(tempBuf, dwKernelSize);
+		if (!memPlaceKernel(tempBuf, dwKernelSize)) return false;
 
 		printk(" - %d bytes\n", infokernel.fileRead);
 	}
@@ -241,7 +262,7 @@ int LoadLinuxFATX(FATXPartition *partition, OPTLINUX *optLinux) {
 		VIDEO_ATTR=0xffd8d8d8;
 		printk("  Loading %s from FATX", optLinux->szInitrd);
 		wait_ms(50);
-		if (!LoadFATXFilefixed(partition, optLinux->szInitrd, &infoinitrd, (void *)INITRD_START)) {
+		if (!LoadFATXFilefixed(partition, optLinux->szInitrd, &infoinitrd, (void *)INITRD_START, MAX_INITRD_SIZE)) {
 			printk("Error loading initrd %s\n", optLinux->szInitrd);
 			wait_ms(2000);
 			return false;
@@ -290,8 +311,7 @@ int LoadLinuxCD(CONFIGENTRY *config) {
 	VIDEO_ATTR=0xffd8d8d8;
 	printk("  Loading %s from CD", optLinux->szKernel);
 	VIDEO_ATTR=0xffa8a8a8;
-	// Use INITRD_START as temporary location for loading the Kernel
-	tempBuf = (u8*)INITRD_START;
+	tempBuf = (u8*)KERNEL_LOAD_TMP;
 	dwKernelSize = BootIso9660GetFile(config->drive, optLinux->szKernel, tempBuf, MAX_KERNEL_SIZE);
 
 	if (dwKernelSize < 0) {
@@ -299,7 +319,7 @@ int LoadLinuxCD(CONFIGENTRY *config) {
 		wait_ms(2000);
 		return false;
 	} else {
-		memPlaceKernel(tempBuf, dwKernelSize);
+		if (!memPlaceKernel(tempBuf, dwKernelSize)) return false;
 		printk(" - %d bytes\n", dwKernelSize);
 	}
 
@@ -309,7 +329,7 @@ int LoadLinuxCD(CONFIGENTRY *config) {
 		VIDEO_ATTR=0xffa8a8a8;
 
 		dwInitrdSize = BootIso9660GetFile(config->drive, optLinux->szInitrd, (void *)INITRD_START, MAX_INITRD_SIZE);
-		if (dwInitrdSize < 0) {
+		if (dwInitrdSize <= 0) {
 			printk("Not Found, error %d\nHalting\n", dwInitrdSize);
 			wait_ms(2000);
 			return false;

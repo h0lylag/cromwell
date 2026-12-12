@@ -154,14 +154,16 @@ unsigned long read_file(int driveId, struct iso_directory_record *dir_read, char
 
 	offset = *((unsigned long *)(dir_read->extent));
 
-	if (max_bytes_to_read > *((unsigned int *)(dir_read->size)) ) {
-		read_size = *(unsigned long *)dir_read->size;
+	read_size = *(unsigned int *)dir_read->size;
+	if (read_size > max_bytes_to_read) {
+		printk("ISO file exceeds %u bytes\n", max_bytes_to_read);
+		return -1;
 	}
-	else read_size = *(unsigned long *)max_bytes_to_read;
 
 	bytes_read = read_size;
 	sectors_to_read = (read_size + ISO_BLOCKSIZE - 1) >> ISOFS_BLOCK_BITS;
 	tmpbuff = (char *) malloc(8 * ISO_BLOCKSIZE);
+	if (!tmpbuff) return -1;
 
 #ifdef DEBUG_ISO
 	printk("         read_file sector %d %d\n", offset, read_size);
@@ -192,15 +194,18 @@ unsigned long read_file(int driveId, struct iso_directory_record *dir_read, char
 int BootIso9660GetFile(int driveId, const char *szcPath, unsigned char *pbaFile, unsigned int dwFileLengthMax) {
 	struct iso_primary_descriptor *pvd;
 	struct iso_directory_record *rootd;
-	unsigned long read_size;
+	int result = -1;
 	unsigned long offset;
 	struct iso_directory_record *dir;
 
-	read_size = ISOFS_BLOCK_SIZE;
-
 	pvd = (struct iso_primary_descriptor *)malloc(sizeof(struct iso_primary_descriptor));
+	if (!pvd) return -1;
 	memset(pvd,0x0,sizeof(struct iso_primary_descriptor));
 	dir = (struct iso_directory_record *)malloc(sizeof(struct iso_directory_record));
+	if (!dir) {
+		free(pvd);
+		return -1;
+	}
 	memset(dir,0x0,sizeof(struct iso_directory_record));
 
 	if(BootIdeReadSector(driveId, pvd, 16 , 0, ISO_BLOCKSIZE)) {
@@ -215,12 +220,11 @@ int BootIso9660GetFile(int driveId, const char *szcPath, unsigned char *pbaFile,
 	rootd = (struct iso_directory_record *)&pvd->root_directory_record;
 	offset = read_dir(driveId, rootd, szcPath, "", dir);
 
-	if(offset > 0) {
-		return read_file(driveId, dir, pbaFile, dwFileLengthMax);
-	} else {
-		//Not found
-		free(pvd);
-		free(dir);
-		return -1;
+	if (offset > 0) {
+		/* A null destination probes for image.bin without reading it. */
+		result = pbaFile ? read_file(driveId, dir, pbaFile, dwFileLengthMax) : 0;
 	}
+	free(pvd);
+	free(dir);
+	return result;
 }

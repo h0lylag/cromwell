@@ -16,7 +16,6 @@
 #define KERNEL_PM_CODE     0x00100000
 /* Linux 6.18 needs more decompressor/init scratch space than older kernels. */
 #define KERNEL_PM_CODE_END 0x01000000
-#define KERNEL_LOAD_TMP    0x01000000
 
 /*
  * Modern bzImages prefer to decompress at 16 MB and can occupy roughly
@@ -27,6 +26,12 @@
 
 #define MAX_KERNEL_SIZE    (KERNEL_PM_CODE_END - KERNEL_PM_CODE)
 #define MAX_INITRD_SIZE    (MAX_INITRD_END - INITRD_START)
+
+/* Relocate the kernel before reusing this space for the initrd. */
+#define KERNEL_LOAD_TMP    INITRD_START
+#if KERNEL_LOAD_TMP < KERNEL_PM_CODE_END || MAX_KERNEL_SIZE > MAX_INITRD_SIZE
+#error Kernel staging must fit in the initrd window without overlapping its destination
+#endif
 
 /* parameters for ReactOS have to be here */
 #define FREELDR_LOAD_AREA  (u8 *)0x00001000
